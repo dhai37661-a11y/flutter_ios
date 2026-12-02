@@ -1,0 +1,56 @@
+name: Run App on iOS Simulator (Free Screenshot)
+
+# Tu dong mo iOS Simulator tren macOS cloud -> cai + chay app Flutter
+# -> chup man hinh -> upload anh ve cho ban xem.
+# Hoan toan FREE voi repo PUBLIC, KHONG ton RAM/CPU laptop.
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  run-ios-sim:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.0'
+          channel: 'stable'
+          cache: true
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Boot iOS Simulator
+        run: |
+          DEVICE_ID=$(xcrun simctl list devices available | grep -m1 "iPhone" | grep -oE '[0-9A-Fa-f-]{36}')
+          echo "DEVICE_ID=$DEVICE_ID" >> $GITHUB_ENV
+          echo "Se chay tren simulator: $DEVICE_ID"
+          xcrun simctl boot "$DEVICE_ID" || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+
+      - name: Build, install & run app
+        run: |
+          flutter build ios --simulator --debug
+          APP_PATH=$(find build/ios/iphonesimulator -maxdepth 2 -name "*.app" | head -1)
+          echo "App path: $APP_PATH"
+          xcrun simctl install "$DEVICE_ID" "$APP_PATH"
+          xcrun simctl launch "$DEVICE_ID" com.example.flutter_ios
+          sleep 10
+
+      - name: Take screenshot
+        run: |
+          xcrun simctl io "$DEVICE_ID" screenshot app_screenshot.png
+          echo "Da chup man hinh."
+
+      - name: Upload screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios_simulator_screenshot
+          path: app_screenshot.png
+          if-no-files-found: error
